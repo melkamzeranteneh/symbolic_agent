@@ -12,7 +12,7 @@ class ClassifierTests(unittest.TestCase):
             "What are your opening hours?": "general",
             "This is unacceptable, worst service ever": "complaint",
             "My refund failed with an error": "technical",
-            "I can't log in to pay my invoice": "technical",
+            "I can't log in to pay my invoice": "billing",
         }
         for message, expected in cases.items():
             with self.subTest(message=message):

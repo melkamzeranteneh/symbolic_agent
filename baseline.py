@@ -52,6 +52,16 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
 # customer from completing a payment need troubleshooting before billing advice.
 CATEGORY_PRIORITY = ("technical", "billing", "shipping", "complaint", "general")
 
+SYNONYM_KEYWORDS: tuple[tuple[str, str], ...] = (
+    ("keeps freezing", "freezes"),
+    ("keeps freezing", "keeps_freezing"),
+    ("wont load", "wont_load"),
+    ("won't load", "wont_load"),
+    ("not responding", "not_responding"),
+    ("money back", "money_back"),
+    ("never arrived", "never_arrived"),
+)
+
 
 def _contains_keyword(message: str, keyword: str) -> bool:
     pattern = r"(?<!\w)" + re.escape(keyword).replace(r"\ ", r"\s+") + r"(?!\w)"
@@ -76,6 +86,16 @@ def extract_keywords(message: str) -> list[str]:
     ]
 
 
+def extract_synonym_keywords(message: str) -> list[str]:
+    """Return only fallback phrases reserved for the final triage strategy."""
+    normalized = message.casefold().replace("’", "'")
+    return [
+        atom
+        for phrase, atom in SYNONYM_KEYWORDS
+        if phrase in normalized
+    ]
+
+
 def is_urgent(message: str) -> bool:
     return _contains_keyword(message, "urgent")
 
@@ -93,12 +113,4 @@ def classify_category(message: str) -> str:
     scores = keyword_scores(message)
     if not any(scores.values()):
         return "general"
-    if (
-        scores["billing"]
-        and (
-            _contains_keyword(message, "login")
-            or _contains_keyword(message, "log in")
-        )
-    ):
-        return "technical"
     return max(CATEGORY_PRIORITY, key=lambda category: scores[category])

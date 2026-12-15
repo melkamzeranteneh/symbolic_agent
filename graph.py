@@ -2,6 +2,7 @@
 
 from langgraph.graph import END, START, StateGraph
 
+from agents.enrichment import enrichment_node
 from agents.intake import input_node
 from agents.router import route
 from agents.triage import triage_node
@@ -41,6 +42,36 @@ def escalation_node(state: AgentState) -> AgentStateUpdate:
     }
 
 
+def human_escalation_node(state: AgentState) -> AgentStateUpdate:
+    if state["tool_status"] == "error":
+        reason = "The enrichment service failed"
+    elif state["last_status"] == "empty":
+        reason = "The knowledge base could not classify this request"
+    else:
+        reason = "The knowledge base was unavailable"
+    return {
+        "action": "escalate_human",
+        "response": f"{reason}. The request has been referred to a human agent.",
+        "trace": [
+            f"escalate_human: petta={state['last_status']}; tool={state['tool_status']}"
+        ],
+    }
+
+
+def mixed_issues_node(state: AgentState) -> AgentStateUpdate:
+    if len(state["candidate_categories"]) < 2:
+        raise ValueError("Mixed-issues route requires at least two candidates")
+    candidates = " and ".join(state["candidate_categories"])
+    return {
+        "action": "clarify_mixed",
+        "response": (
+            f"This request appears to involve {candidates} support. "
+            "Which issue should we address first?"
+        ),
+        "trace": [f"mixed: candidates={','.join(state['candidate_categories'])}"],
+    }
+
+
 def output_node(state: AgentState) -> AgentStateUpdate:
     if not state["response"]:
         raise ValueError("Cannot complete a request without a response")
@@ -51,12 +82,15 @@ def create_app():
     builder = StateGraph(AgentState)
     builder.add_node("input", input_node)
     builder.add_node("triage", triage_node)
+    builder.add_node("enrich", enrichment_node)
     builder.add_node("billing", _category_node("billing"))
     builder.add_node("technical", _category_node("technical"))
     builder.add_node("general", _category_node("general"))
     builder.add_node("complaint", _category_node("complaint"))
     builder.add_node("shipping", _category_node("shipping"))
+    builder.add_node("mixed", mixed_issues_node)
     builder.add_node("escalate", escalation_node)
+    builder.add_node("escalate_human", human_escalation_node)
     builder.add_node("output", output_node)
 
     builder.add_edge(START, "input")
@@ -70,12 +104,18 @@ def create_app():
             "general": "general",
             "complaint": "complaint",
             "shipping": "shipping",
+            "mixed": "mixed",
+            "enrich": "enrich",
             "escalate": "escalate",
+            "escalate_human": "escalate_human",
         },
     )
     for category in CATEGORY_RESPONSES:
         builder.add_edge(category, "output")
+    builder.add_edge("mixed", "output")
+    builder.add_edge("enrich", "triage")
     builder.add_edge("escalate", "output")
+    builder.add_edge("escalate_human", "output")
     builder.add_edge("output", END)
     return builder.compile()
 
@@ -83,10 +123,14 @@ def create_app():
 app = create_app()
 
 
-def run(message: str) -> tuple[AgentState, list[str]]:
-    state = initial_state(message)
+def run(
+    message: str, *, force_tool_failure: bool = False
+) -> tuple[AgentState, list[str]]:
+    state = initial_state(message, force_tool_failure=force_tool_failure)
     node_path: list[str] = []
-    final_state: AgentState = initial_state(message)
+    final_state: AgentState = initial_state(
+        message, force_tool_failure=force_tool_failure
+    )
     for update in app.stream(state):
         for node, values in update.items():
             node_path.append(node)

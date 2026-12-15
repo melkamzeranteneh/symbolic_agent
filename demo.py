@@ -4,23 +4,32 @@ from graph import run
 
 
 EXAMPLES = (
-    "I was charged twice this month",
-    "The app crashes when I open it",
-    "What are your opening hours?",
-    "This is unacceptable, worst service ever",
-    "My refund failed with an error",
-    "I can't log in to pay my invoice",
-    "Where is my package delivery?",
-    "This is urgent: I cannot access my account",
+    ("I was charged twice this month", False),
+    ("The app crashes when I open it", False),
+    ("What are your opening hours?", False),
+    ("This is unacceptable, worst service ever", False),
+    ("My refund failed with an error", False),
+    ("I can't log in to pay my invoice", False),
+    ("Where is my package delivery?", False),
+    ("This is urgent: I cannot access my account", False),
+    ("customer-1042", False),
+    ("My screen keeps freezing", False),
+    ("customer-1042", True),
 )
 
 
 def main() -> None:
-    for message in EXAMPLES:
-        state, path = run(message)
+    for message, force_tool_failure in EXAMPLES:
+        state, path = run(message, force_tool_failure=force_tool_failure)
+        category = state["category"] or "(not classified)"
         print(f"Message: {message}")
         print(f"Path: {' -> '.join(path)}")
-        print(f"Category: {state['category']} | Action: {state['action']}")
+        print(f"Category: {category} | Action: {state['action']}")
+        if state["retries"]:
+            print(
+                f"Retries: {state['retries']} | Strategy: {state['strategy']} "
+                f"| Tool status: {state['tool_status']}"
+            )
         print(f"Response: {state['response']}\n")
 
 

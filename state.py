@@ -2,50 +2,63 @@
 
 import operator
 from typing import Annotated, TypedDict
+from uuid import uuid4
 
 
 class AgentState(TypedDict):
+    case_id: str
     message: str
     keywords: list[str]
+    enriched_keywords: list[str]
     category: str
+    candidate_categories: list[str]
     scores: dict[str, tuple[float, float]]
-    keyword_scores: dict[str, int]
     strategy: int
     action: str
     response: str
     retries: int
     last_status: str
+    tool_status: str
+    force_tool_failure: bool
     trace: Annotated[list[str], operator.add]
     done: bool
 
 
 class AgentStateUpdate(TypedDict, total=False):
+    case_id: str
     message: str
     keywords: list[str]
+    enriched_keywords: list[str]
     category: str
+    candidate_categories: list[str]
     scores: dict[str, tuple[float, float]]
-    keyword_scores: dict[str, int]
     strategy: int
     action: str
     response: str
     retries: int
     last_status: str
+    tool_status: str
+    force_tool_failure: bool
     trace: list[str]
     done: bool
 
 
-def initial_state(message: str) -> AgentState:
+def initial_state(message: str, *, force_tool_failure: bool = False) -> AgentState:
     return {
+        "case_id": f"case_{uuid4().hex}",
         "message": message,
         "keywords": [],
+        "enriched_keywords": [],
         "category": "",
+        "candidate_categories": [],
         "scores": {},
-        "keyword_scores": {},
         "strategy": 1,
         "action": "",
         "response": "",
         "retries": 0,
         "last_status": "",
+        "tool_status": "",
+        "force_tool_failure": force_tool_failure,
         "trace": [],
         "done": False,
     }

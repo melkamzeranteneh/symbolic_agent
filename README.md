@@ -1,45 +1,63 @@
 # Customer Service Triage Agent
 
-A deterministic customer-service triage workflow built with Python and LangGraph.
-The first implementation milestone provides keyword-based routing, category-specific
-responses, a shipping route, and urgent escalation.
+A deterministic customer-service triage workflow built with Python, LangGraph,
+and PeTTa's PLN rules.
 
 ## Setup
 
-The project expects Python 3.12 or later and LangGraph. From the repository root:
+The project expects Python 3.12 or later, LangGraph, SWI-Prolog 9.3 or later,
+and the prepared `PeTTa/` runtime. From the repository root:
 
 ```bash
-python -m pip install langgraph
+python3 -m venv .venv
+.venv/bin/pip install langgraph
 ```
 
 ## Run
 
 ```bash
-python demo.py
-python -m unittest discover -s tests -v
+./.venv/bin/python demo.py
+./.venv/bin/python -m unittest discover -s tests -v
 ```
 
 The demo prints each message's LangGraph node path, category, action, and response.
+The PeTTa wrapper runs all category goals in one subprocess and returns their
+strength/confidence values.
 
 ## Architecture
 
 ```text
 START -> input -> triage -> {billing | technical | general | complaint | shipping}
-                           \-> escalate (if message contains "urgent")
-category/escalate -> output -> END
+                           |-> mixed (multiple specific category results)
+                           |-> enrich -> triage (customer history, then service status)
+                           |-> escalate (if message contains "urgent")
+                           \-> escalate_human (empty/error PLN result)
+response/mixed/escalation -> output -> END
 ```
 
-The fixed-workflow comparison function is `baseline.classify`. The graph shares
-the same deterministic keyword rules, then executes the selected response node.
-When multiple categories have the same number of matched keywords, technical
-troubleshooting wins ties; this handles the two ambiguous assignment examples
-by addressing the operational blocker first. An unmatched message falls back to
-the general response.
+`tools/petta.py` composes the PLN prelude, rules, stored cases, and current
+keyword facts, then runs the prepared `PeTTa/run.sh` executable. Goal-directed
+`?` queries produce category truth values; the triage node selects the highest
+confidence, then strength, with technical troubleshooting winning remaining
+ties. When PLN returns more than one specific category, the graph uses a mixed
+issues node that retains the candidates and asks which issue to handle first.
+Generic general-information keywords do not create a mixed route when a
+specific category also matches.
+The fixed-workflow comparison function remains `baseline.classify`. Unlike the
+fixed baseline's general fallback, the graph escalates when PLN has no evidence.
+
+## Enrichment and replanning
+
+The graph allows two enrichment attempts. It checks mock customer history first
+and service status second, then reruns PLN triage with returned keyword facts.
+If both lookups provide no evidence, strategy 3 adds lower-weight synonym
+rules. Every selected tool, result status, retry, and strategy is recorded in
+the graph trace. `run(message, force_tool_failure=True)` injects lookup errors
+for exercising the retry and human-escalation path. This mock setup is
+deterministic and does not access real customer or service systems.
 
 ## Current limitations
 
-This milestone does not yet query PeTTa/PLN, persist resolved cases, enrich cases
-with mock tools, checkpoint or resume graph runs, or compare performance against
-a labelled evaluation set. Keyword rules are intentionally transparent but can
-miss unfamiliar wording. These are follow-on milestones in the supplied build
-plan.
+Resolved cases are not yet persisted, and the graph does not yet checkpoint or
+resume runs or compare performance against a labelled evaluation set. Keyword
+rules remain limited; unresolved cases are safely referred to a human.

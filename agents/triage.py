@@ -54,7 +54,8 @@ def triage_node(state: AgentState) -> AgentStateUpdate:
     ) or "(none)"
     detail = (
         f"triage: strategy={state['strategy']}; status={result['status']}; "
-        f"category={category or '(none)'}; scores={score_trace}"
+        f"category={category or '(none)'}; facts={','.join(query_keywords) or '(none)'}; "
+        f"scores={score_trace}"
     )
     if result["error"]:
         detail += f"; error={result['error']}"

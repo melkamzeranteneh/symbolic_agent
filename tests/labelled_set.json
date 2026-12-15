@@ -1,0 +1,191 @@
+[
+  {
+    "id": "billing-double-charge",
+    "message": "I was charged twice this month",
+    "expected_category": "billing",
+    "acceptable_categories": ["billing"],
+    "group": "clear"
+  },
+  {
+    "id": "billing-subscription-invoice",
+    "message": "Please send the invoice for my subscription",
+    "expected_category": "billing",
+    "acceptable_categories": ["billing"],
+    "group": "clear"
+  },
+  {
+    "id": "billing-payment-failed",
+    "message": "My payment did not go through",
+    "expected_category": "billing",
+    "acceptable_categories": ["billing"],
+    "group": "clear"
+  },
+  {
+    "id": "technical-app-crash",
+    "message": "The app crashes when I open it",
+    "expected_category": "technical",
+    "acceptable_categories": ["technical"],
+    "group": "clear"
+  },
+  {
+    "id": "technical-password-error",
+    "message": "Password reset returns an error",
+    "expected_category": "technical",
+    "acceptable_categories": ["technical"],
+    "group": "clear"
+  },
+  {
+    "id": "technical-login",
+    "message": "I can't log in to my account",
+    "expected_category": "technical",
+    "acceptable_categories": ["technical"],
+    "group": "clear"
+  },
+  {
+    "id": "shipping-tracking",
+    "message": "Can I get the tracking number for my parcel?",
+    "expected_category": "shipping",
+    "acceptable_categories": ["shipping"],
+    "group": "clear"
+  },
+  {
+    "id": "shipping-shipment-delay",
+    "message": "My shipment is delayed",
+    "expected_category": "shipping",
+    "acceptable_categories": ["shipping"],
+    "group": "clear"
+  },
+  {
+    "id": "shipping-delivery-date",
+    "message": "The delivery date changed",
+    "expected_category": "shipping",
+    "acceptable_categories": ["shipping"],
+    "group": "clear"
+  },
+  {
+    "id": "complaint-unacceptable",
+    "message": "This is unacceptable service",
+    "expected_category": "complaint",
+    "acceptable_categories": ["complaint"],
+    "group": "clear"
+  },
+  {
+    "id": "complaint-terrible",
+    "message": "That was a terrible experience",
+    "expected_category": "complaint",
+    "acceptable_categories": ["complaint"],
+    "group": "clear"
+  },
+  {
+    "id": "complaint-angry",
+    "message": "I am angry about the support response",
+    "expected_category": "complaint",
+    "acceptable_categories": ["complaint"],
+    "group": "clear"
+  },
+  {
+    "id": "general-opening-hours",
+    "message": "What are your opening hours?",
+    "expected_category": "general",
+    "acceptable_categories": ["general"],
+    "group": "clear"
+  },
+  {
+    "id": "general-contact",
+    "message": "Where can I contact customer care?",
+    "expected_category": "general",
+    "acceptable_categories": ["general"],
+    "group": "clear"
+  },
+  {
+    "id": "general-office-hours",
+    "message": "When does the office open?",
+    "expected_category": "general",
+    "acceptable_categories": ["general"],
+    "group": "clear"
+  },
+  {
+    "id": "ambiguous-refund-error",
+    "message": "My refund failed with an error",
+    "expected_category": "mixed",
+    "acceptable_categories": ["mixed", "billing", "technical"],
+    "group": "ambiguous"
+  },
+  {
+    "id": "ambiguous-login-invoice",
+    "message": "I can't log in to pay my invoice",
+    "expected_category": "mixed",
+    "acceptable_categories": ["mixed", "billing", "technical"],
+    "group": "ambiguous"
+  },
+  {
+    "id": "conflict-charge-crash",
+    "message": "I was charged twice and the app crashed",
+    "expected_category": "mixed",
+    "acceptable_categories": ["mixed", "billing", "technical"],
+    "group": "contradictory"
+  },
+  {
+    "id": "conflict-shipping-refund",
+    "message": "My order never came and I need a refund",
+    "expected_category": "mixed",
+    "acceptable_categories": ["mixed", "shipping", "billing"],
+    "group": "contradictory"
+  },
+  {
+    "id": "conflict-invoice-app-error",
+    "message": "The app error ruined my invoice payment",
+    "expected_category": "mixed",
+    "acceptable_categories": ["mixed", "technical", "billing"],
+    "group": "contradictory"
+  },
+  {
+    "id": "unknown-gibberish",
+    "message": "qzxvzz message",
+    "expected_category": "escalate_human",
+    "acceptable_categories": ["escalate_human"],
+    "group": "no_evidence"
+  },
+  {
+    "id": "unknown-help",
+    "message": "Can someone help me?",
+    "expected_category": "escalate_human",
+    "acceptable_categories": ["escalate_human"],
+    "group": "no_evidence"
+  },
+  {
+    "id": "urgent-invoice",
+    "message": "urgent: invoice charged twice",
+    "expected_category": "escalate",
+    "acceptable_categories": ["escalate"],
+    "group": "urgent"
+  },
+  {
+    "id": "urgent-shipment",
+    "message": "urgent: my shipment has not arrived",
+    "expected_category": "escalate",
+    "acceptable_categories": ["escalate"],
+    "group": "urgent"
+  },
+  {
+    "id": "unseen-freezing",
+    "message": "My screen keeps freezing",
+    "expected_category": "technical",
+    "acceptable_categories": ["technical"],
+    "group": "unseen"
+  },
+  {
+    "id": "unseen-wont-load",
+    "message": "The homepage won't load",
+    "expected_category": "technical",
+    "acceptable_categories": ["technical"],
+    "group": "unseen"
+  },
+  {
+    "id": "unseen-money-back",
+    "message": "Please give my money back",
+    "expected_category": "billing",
+    "acceptable_categories": ["billing"],
+    "group": "unseen"
+  }
+]

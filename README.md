@@ -17,6 +17,7 @@ python3 -m venv .venv
 
 ```bash
 ./.venv/bin/python demo.py
+./.venv/bin/python evaluate.py
 ./.venv/bin/python -m unittest discover -s tests -v
 ```
 
@@ -74,8 +75,36 @@ demo fails after billing and continues through output and feedback. The
 in-memory saver is for demonstration and does not persist across process
 restarts.
 
+## Evaluation
+
+Run `./.venv/bin/python evaluate.py` to compare both classifiers on the same
+27 manually labeled inquiries. The set covers clear, ambiguous, contradictory,
+no-evidence, urgent, and unseen phrasing cases. The report includes exact and
+acceptable-label accuracy for ambiguity, fallback behavior, average graph
+steps, a forced lookup-failure probe, and a before/after synonym-rule example.
+
+Latest run on this development set:
+
+| Metric | Fixed workflow | Agent |
+|---|---:|---:|
+| Overall exact accuracy | 17/27 (63.0%) | 27/27 (100.0%) |
+| Clear-case accuracy | 15/15 (100.0%) | 15/15 (100.0%) |
+| Ambiguous exact accuracy | 0/2 (0.0%) | 2/2 (100.0%) |
+| Ambiguous acceptable accuracy | 2/2 (100.0%) | 2/2 (100.0%) |
+| Contradictory acceptable accuracy | 3/3 (100.0%) | 3/3 (100.0%) |
+| Average steps per inquiry | 1.0 | 6.48 |
+
+These are deterministic, hand-authored development examples—not a
+representative customer dataset or an independent holdout benchmark. The
+agent's added routing and fallback behavior costs more steps; the baseline is
+simpler and remains fully correct on the clear examples.
+
+The showcased rule fix is “My screen keeps freezing”: the fixed keyword
+baseline returns `general`, while strategy 3 adds the lower-weight
+`freezes`/`keeps_freezing` technical rules and routes it to `technical`.
+
 ## Current limitations
 
-The graph does not yet use a persistent checkpointer or compare performance
-against a labelled evaluation set. Keyword rules remain limited; unresolved
-cases are safely referred to a human.
+The checkpoint saver is in-memory only. Keyword rules remain limited, and the
+small labeled set does not establish real-world accuracy; unresolved cases are
+safely referred to a human.

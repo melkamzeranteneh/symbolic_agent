@@ -1,7 +1,12 @@
 """LangGraph implementation of the deterministic triage workflow."""
 
 from copy import deepcopy
+from collections.abc import Callable
+from typing import Any
 
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from agents.enrichment import enrichment_node
@@ -21,6 +26,12 @@ CATEGORY_RESPONSES = {
     "complaint": "I’m sorry about your experience. A support specialist will review it.",
     "shipping": "Please provide your order number so we can check its shipping status.",
 }
+
+Node = Callable[[AgentState], AgentStateUpdate]
+
+
+class CheckpointInjectedFailure(RuntimeError):
+    """One-shot test failure raised immediately after a completed graph node."""
 
 
 def _category_node(category: str):
@@ -82,25 +93,60 @@ def output_node(state: AgentState) -> AgentStateUpdate:
     return {"done": True, "trace": ["output"]}
 
 
-def create_app(memory: CaseMemory | None = None):
+GRAPH_NODES = frozenset(
+    {
+        "input",
+        "triage",
+        "enrich",
+        "billing",
+        "technical",
+        "general",
+        "complaint",
+        "shipping",
+        "mixed",
+        "escalate",
+        "escalate_human",
+        "output",
+        "feedback",
+    }
+)
+
+
+def create_app(
+    memory: CaseMemory | None = None,
+    checkpointer: BaseCheckpointSaver | None = None,
+    fail_after_once: str | None = None,
+):
     builder = StateGraph(AgentState)
-    builder.add_node("input", input_node)
-    builder.add_node("triage", triage_node)
-    builder.add_node("enrich", enrichment_node)
+    failure_injected = False
 
-    def feedback_step(state: AgentState) -> AgentStateUpdate:
-        return feedback_node(state, memory)
+    def add_node(name: str, action: Node) -> None:
+        def guarded_action(state: AgentState) -> AgentStateUpdate:
+            nonlocal failure_injected
+            if (
+                fail_after_once is not None
+                and not failure_injected
+                and state["trace"]
+                and state["trace"][-1].partition(":")[0] == fail_after_once
+            ):
+                failure_injected = True
+                raise CheckpointInjectedFailure(
+                    f"Injected failure after node {fail_after_once!r}"
+                )
+            return action(state)
 
-    builder.add_node("feedback", feedback_step)
-    builder.add_node("billing", _category_node("billing"))
-    builder.add_node("technical", _category_node("technical"))
-    builder.add_node("general", _category_node("general"))
-    builder.add_node("complaint", _category_node("complaint"))
-    builder.add_node("shipping", _category_node("shipping"))
-    builder.add_node("mixed", mixed_issues_node)
-    builder.add_node("escalate", escalation_node)
-    builder.add_node("escalate_human", human_escalation_node)
-    builder.add_node("output", output_node)
+        builder.add_node(name, guarded_action)
+
+    add_node("input", input_node)
+    add_node("triage", triage_node)
+    add_node("enrich", enrichment_node)
+    add_node("feedback", lambda state: feedback_node(state, memory))
+    for category in CATEGORY_RESPONSES:
+        add_node(category, _category_node(category))
+    add_node("mixed", mixed_issues_node)
+    add_node("escalate", escalation_node)
+    add_node("escalate_human", human_escalation_node)
+    add_node("output", output_node)
 
     builder.add_edge(START, "input")
     builder.add_edge("input", "triage")
@@ -127,7 +173,7 @@ def create_app(memory: CaseMemory | None = None):
     builder.add_edge("escalate_human", "output")
     builder.add_edge("output", "feedback")
     builder.add_edge("feedback", END)
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)
 
 
 app = create_app()
@@ -159,3 +205,61 @@ def run(
                 else:
                     final_state[key] = value
     return final_state, node_path
+
+
+def run_with_checkpoint_resume(
+    message: str,
+    *,
+    thread_id: str,
+    pause_after: str,
+    confirmed_category: str | None = None,
+    memory: CaseMemory | None = None,
+) -> tuple[dict[str, Any], list[str], list[str]]:
+    """Inject one node failure, then resume its saved run on the same thread."""
+    if not thread_id:
+        raise ValueError("A non-empty thread_id is required for checkpointing")
+    if pause_after not in GRAPH_NODES or pause_after == "feedback":
+        raise ValueError(f"Cannot pause after unknown or terminal node {pause_after!r}")
+    if confirmed_category is not None and confirmed_category not in CATEGORY_RESPONSES:
+        raise ValueError(f"Unknown confirmed category: {confirmed_category!r}")
+
+    checkpointer = InMemorySaver()
+    graph = create_app(
+        memory=memory,
+        checkpointer=checkpointer,
+        fail_after_once=pause_after,
+    )
+    config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
+    state = initial_state(
+        message, confirmed_category=confirmed_category or ""
+    )
+    first_path: list[str] = []
+    failure_injected = False
+    try:
+        for update in graph.stream(state, config=config):
+            first_path.extend(node for node in update if node in GRAPH_NODES)
+    except CheckpointInjectedFailure:
+        failure_injected = True
+    if not failure_injected:
+        raise RuntimeError(
+            f"Injected failure after node {pause_after!r} was not reached"
+        )
+
+    checkpoint = graph.get_state(config)
+    if pause_after not in first_path:
+        raise RuntimeError(
+            f"Checkpoint node {pause_after!r} was not reached; ran {first_path!r}"
+        )
+    if not checkpoint.next:
+        raise RuntimeError("Graph did not pause with resumable work in the checkpoint")
+
+    resumed_path: list[str] = []
+    for update in graph.stream(None, config=config):
+        resumed_path.extend(node for node in update if node in GRAPH_NODES)
+
+    final_snapshot = graph.get_state(config)
+    if final_snapshot.next:
+        raise RuntimeError(
+            f"Checkpoint resume did not finish; remaining nodes: {final_snapshot.next!r}"
+        )
+    return final_snapshot.values, first_path, resumed_path

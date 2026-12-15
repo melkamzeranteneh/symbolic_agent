@@ -32,15 +32,15 @@ START -> input -> triage -> {billing | technical | general | complaint | shippin
                            |-> enrich -> triage (customer history, then service status)
                            |-> escalate (if message contains "urgent")
                            \-> escalate_human (empty/error PLN result)
-response/mixed/escalation -> output -> END
+response/mixed/escalation -> output -> feedback -> END
 ```
 
 `tools/petta.py` composes the PLN prelude, rules, stored cases, and current
 keyword facts, then runs the prepared `PeTTa/run.sh` executable. Goal-directed
-`?` queries produce category truth values; the triage node selects the highest
-confidence, then strength, with technical troubleshooting winning remaining
-ties. When PLN returns more than one specific category, the graph uses a mixed
-issues node that retains the candidates and asks which issue to handle first.
+`?` queries produce category truth values. When PLN returns exactly one specific
+category it routes there; when it returns multiple specific categories, the
+graph uses a mixed-issues node that retains the candidates and asks which issue
+to handle first.
 Generic general-information keywords do not create a mixed route when a
 specific category also matches.
 The fixed-workflow comparison function remains `baseline.classify`. Unlike the
@@ -65,8 +65,17 @@ knowledge base. Case IDs are deduplicated under a file lock, and
 `CaseMemory.find_by_keyword("refund")` uses a PeTTa `match` query to retrieve
 stored case IDs.
 
+## Checkpoint and resume
+
+`run_with_checkpoint_resume(message, thread_id=..., pause_after=...)` uses
+LangGraph's in-memory checkpointer. It injects a one-shot failure immediately
+after the selected node, reads the saved state, and resumes the same thread; the
+demo fails after billing and continues through output and feedback. The
+in-memory saver is for demonstration and does not persist across process
+restarts.
+
 ## Current limitations
 
-The graph does not yet checkpoint or resume runs or compare performance
+The graph does not yet use a persistent checkpointer or compare performance
 against a labelled evaluation set. Keyword rules remain limited; unresolved
 cases are safely referred to a human.

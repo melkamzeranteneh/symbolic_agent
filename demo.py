@@ -1,6 +1,6 @@
 """Run a small set of customer-service triage examples."""
 
-from graph import run
+from graph import run, run_with_checkpoint_resume
 
 
 EXAMPLES = (
@@ -31,6 +31,16 @@ def main() -> None:
                 f"| Tool status: {state['tool_status']}"
             )
         print(f"Response: {state['response']}\n")
+
+    state, paused_path, resumed_path = run_with_checkpoint_resume(
+        "I was charged twice this month",
+        thread_id="triage-demo-checkpoint",
+        pause_after="billing",
+    )
+    print("Checkpoint recovery:")
+    print(f"Failed after: {' -> '.join(paused_path)}")
+    print(f"Resumed: {' -> '.join(resumed_path)}")
+    print(f"Final response: {state['response']}\n")
 
 
 if __name__ == "__main__":

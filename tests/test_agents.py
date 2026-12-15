@@ -34,7 +34,7 @@ class AgentNodeTests(unittest.TestCase):
 
     def test_urgent_message_escalates_before_category_response(self) -> None:
         state, path = run("urgent: I need help with my invoice")
-        self.assertEqual(path, ["input", "triage", "escalate", "output"])
+        self.assertEqual(path, ["input", "triage", "escalate", "output", "feedback"])
         self.assertEqual(state["action"], "escalate")
         self.assertTrue(state["done"])
 

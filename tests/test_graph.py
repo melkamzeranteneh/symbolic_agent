@@ -19,21 +19,20 @@ class GraphTests(unittest.TestCase):
                 state, path = run(message)
                 self.assertEqual(state["category"], category)
                 if category == "mixed":
-                    self.assertEqual(
-                        path,
-                        [
-                            "input",
-                            "triage",
-                            "enrich",
-                            "triage",
-                            "enrich",
-                            "triage",
-                            "mixed",
-                            "output",
-                        ],
-                    )
+                    expected_path = [
+                        "input",
+                        "triage",
+                        "enrich",
+                        "triage",
+                        "enrich",
+                        "triage",
+                        "mixed",
+                        "output",
+                    ]
                 else:
-                    self.assertEqual(path, ["input", "triage", category, "output"])
+                    expected_path = ["input", "triage", category, "output"]
+                self.assertEqual(path[:-1], expected_path)
+                self.assertEqual(path[-1], "feedback")
 
     def test_mixed_node_keeps_both_candidates_and_asks_for_clarification(self) -> None:
         state, path = run("I can't log in to pay my invoice")
@@ -41,7 +40,7 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(state["action"], "clarify_mixed")
         self.assertIn("Which issue should we address first?", state["response"])
         self.assertEqual(
-            path,
+            path[:-1],
             [
                 "input",
                 "triage",
@@ -53,10 +52,13 @@ class GraphTests(unittest.TestCase):
                 "output",
             ],
         )
+        self.assertEqual(path[-1], "feedback")
 
     def test_category_path_reaches_output(self) -> None:
         state, path = run("The app crashes when I open it")
-        self.assertEqual(path, ["input", "triage", "technical", "output"])
+        self.assertEqual(
+            path, ["input", "triage", "technical", "output", "feedback"]
+        )
         self.assertEqual(state["category"], "technical")
         self.assertEqual(state["action"], "respond_technical")
         self.assertTrue(state["response"])
@@ -64,7 +66,9 @@ class GraphTests(unittest.TestCase):
 
     def test_shipping_node_is_reachable(self) -> None:
         state, path = run("Where is my package?")
-        self.assertEqual(path, ["input", "triage", "shipping", "output"])
+        self.assertEqual(
+            path, ["input", "triage", "shipping", "output", "feedback"]
+        )
         self.assertEqual(state["category"], "shipping")
 
     def test_trace_records_executed_nodes(self) -> None:
@@ -75,7 +79,7 @@ class GraphTests(unittest.TestCase):
     def test_no_evidence_is_escalated_instead_of_guessed(self) -> None:
         state, path = run("gibberish without a support keyword")
         self.assertEqual(
-            path,
+            path[:-1],
             [
                 "input",
                 "triage",
@@ -87,6 +91,7 @@ class GraphTests(unittest.TestCase):
                 "output",
             ],
         )
+        self.assertEqual(path[-1], "feedback")
         self.assertEqual(state["last_status"], "empty")
         self.assertEqual(state["action"], "escalate_human")
 
@@ -94,7 +99,18 @@ class GraphTests(unittest.TestCase):
         state, path = run("customer-1042")
         self.assertEqual(state["category"], "shipping")
         self.assertEqual(state["enriched_keywords"], ["shipping", "tracking"])
-        self.assertEqual(path, ["input", "triage", "enrich", "triage", "shipping", "output"])
+        self.assertEqual(
+            path,
+            [
+                "input",
+                "triage",
+                "enrich",
+                "triage",
+                "shipping",
+                "output",
+                "feedback",
+            ],
+        )
 
     def test_service_lookup_runs_after_empty_customer_history(self) -> None:
         state, path = run("service-503")
@@ -112,6 +128,7 @@ class GraphTests(unittest.TestCase):
                 "triage",
                 "technical",
                 "output",
+                "feedback",
             ],
         )
 
@@ -119,7 +136,7 @@ class GraphTests(unittest.TestCase):
         state, path = run("My screen keeps freezing")
         self.assertEqual(state["strategy"], 3)
         self.assertEqual(state["category"], "technical")
-        self.assertEqual(path[-2:], ["technical", "output"])
+        self.assertEqual(path[-3:], ["technical", "output", "feedback"])
         self.assertIn("strategy=3", " ".join(state["trace"]))
 
     def test_injected_lookup_failures_escalate_after_retry_limit(self) -> None:
@@ -128,7 +145,7 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(state["tool_status"], "error")
         self.assertEqual(state["action"], "escalate_human")
         self.assertIn("enrichment service failed", state["response"])
-        self.assertEqual(path[-2:], ["escalate_human", "output"])
+        self.assertEqual(path[-3:], ["escalate_human", "output", "feedback"])
 
 
 if __name__ == "__main__":

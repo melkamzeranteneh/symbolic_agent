@@ -56,8 +56,17 @@ the graph trace. `run(message, force_tool_failure=True)` injects lookup errors
 for exercising the retry and human-escalation path. This mock setup is
 deterministic and does not access real customer or service systems.
 
+## Confirmed-case memory
+
+The feedback node appends MeTTa data atoms to `kb/cases.metta` only when the
+caller supplies a confirmed label, for example
+`run(message, confirmed_category="billing")`. Routine runs do not write to the
+knowledge base. Case IDs are deduplicated under a file lock, and
+`CaseMemory.find_by_keyword("refund")` uses a PeTTa `match` query to retrieve
+stored case IDs.
+
 ## Current limitations
 
-Resolved cases are not yet persisted, and the graph does not yet checkpoint or
-resume runs or compare performance against a labelled evaluation set. Keyword
-rules remain limited; unresolved cases are safely referred to a human.
+The graph does not yet checkpoint or resume runs or compare performance
+against a labelled evaluation set. Keyword rules remain limited; unresolved
+cases are safely referred to a human.

@@ -1,13 +1,17 @@
 """LangGraph implementation of the deterministic triage workflow."""
 
+from copy import deepcopy
+
 from langgraph.graph import END, START, StateGraph
 
 from agents.enrichment import enrichment_node
+from agents.feedback import feedback_node
 from agents.intake import input_node
 from agents.router import route
 from agents.triage import triage_node
 from baseline import is_urgent
 from state import AgentState, AgentStateUpdate, initial_state
+from tools.memory import CaseMemory
 
 
 CATEGORY_RESPONSES = {
@@ -78,11 +82,16 @@ def output_node(state: AgentState) -> AgentStateUpdate:
     return {"done": True, "trace": ["output"]}
 
 
-def create_app():
+def create_app(memory: CaseMemory | None = None):
     builder = StateGraph(AgentState)
     builder.add_node("input", input_node)
     builder.add_node("triage", triage_node)
     builder.add_node("enrich", enrichment_node)
+
+    def feedback_step(state: AgentState) -> AgentStateUpdate:
+        return feedback_node(state, memory)
+
+    builder.add_node("feedback", feedback_step)
     builder.add_node("billing", _category_node("billing"))
     builder.add_node("technical", _category_node("technical"))
     builder.add_node("general", _category_node("general"))
@@ -116,7 +125,8 @@ def create_app():
     builder.add_edge("enrich", "triage")
     builder.add_edge("escalate", "output")
     builder.add_edge("escalate_human", "output")
-    builder.add_edge("output", END)
+    builder.add_edge("output", "feedback")
+    builder.add_edge("feedback", END)
     return builder.compile()
 
 
@@ -124,14 +134,23 @@ app = create_app()
 
 
 def run(
-    message: str, *, force_tool_failure: bool = False
+    message: str,
+    *,
+    force_tool_failure: bool = False,
+    confirmed_category: str | None = None,
+    memory: CaseMemory | None = None,
 ) -> tuple[AgentState, list[str]]:
-    state = initial_state(message, force_tool_failure=force_tool_failure)
-    node_path: list[str] = []
-    final_state: AgentState = initial_state(
-        message, force_tool_failure=force_tool_failure
+    if confirmed_category is not None and confirmed_category not in CATEGORY_RESPONSES:
+        raise ValueError(f"Unknown confirmed category: {confirmed_category!r}")
+    state = initial_state(
+        message,
+        force_tool_failure=force_tool_failure,
+        confirmed_category=confirmed_category or "",
     )
-    for update in app.stream(state):
+    node_path: list[str] = []
+    final_state = deepcopy(state)
+    graph = app if memory is None else create_app(memory)
+    for update in graph.stream(state):
         for node, values in update.items():
             node_path.append(node)
             for key, value in values.items():

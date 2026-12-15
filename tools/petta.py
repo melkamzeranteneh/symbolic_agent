@@ -28,6 +28,12 @@ class PettaQueryResult(TypedDict):
     error: str
 
 
+class CaseSearchResult(TypedDict):
+    status: PettaStatus
+    case_ids: list[str]
+    error: str
+
+
 _CASE_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 _ATOM_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
@@ -50,6 +56,10 @@ def _error(message: str) -> PettaQueryResult:
     return {"status": "error", "results": [], "error": message}
 
 
+class PettaExecutionError(RuntimeError):
+    pass
+
+
 def _metta_atom(value: str) -> str:
     return value.replace(" ", "_")
 
@@ -57,10 +67,16 @@ def _metta_atom(value: str) -> str:
 class PettaEngine:
     """Runs category and queue goals against the repository's PeTTa setup."""
 
-    def __init__(self, project_root: Path | None = None, timeout: float = 20.0):
+    def __init__(
+        self,
+        project_root: Path | None = None,
+        timeout: float = 20.0,
+        cases_path: Path | None = None,
+    ):
         self.project_root = project_root or Path(__file__).resolve().parents[1]
         self.petta_dir = self.project_root / "PeTTa"
         self.kb_dir = self.project_root / "kb"
+        self.cases_path = cases_path or self.kb_dir / "cases.metta"
         self.timeout = timeout
 
     def query(
@@ -78,15 +94,9 @@ class PettaEngine:
             ("category", category) for category in CATEGORY_PRIORITY
         ]
         try:
-            prelude = (self.kb_dir / "pln_prelude.metta").read_text(encoding="utf-8")
-            rules = (self.kb_dir / "rules.metta").read_text(encoding="utf-8")
-            cases = (self.kb_dir / "cases.metta").read_text(encoding="utf-8")
+            prelude, rules, cases = self._load_knowledge_base()
         except OSError as exc:
             return _error(f"Could not read the PeTTa knowledge base: {exc}")
-
-        run_script = self.petta_dir / "run.sh"
-        if not run_script.is_file():
-            return _error(f"PeTTa runner was not found: {run_script}")
 
         current_facts = "\n".join(
             f"(= (keyword {case_id} {_metta_atom(keyword)}) (stv 1.0 0.9))"
@@ -95,6 +105,87 @@ class PettaEngine:
         query_lines = self._render_queries(case_id, query_goals)
         program = "\n".join((prelude, rules, cases, current_facts, query_lines))
 
+        try:
+            output = self._execute_program(program)
+        except PettaExecutionError as exc:
+            return _error(str(exc))
+
+        return self._parse_output(output, case_id, query_goals)
+
+    def find_cases_by_keyword(self, keyword: str) -> CaseSearchResult:
+        """Find stored case IDs using a PeTTa AtomSpace match query."""
+        atom = _metta_atom(keyword)
+        if atom not in _KEYWORD_ATOMS:
+            return {
+                "status": "error",
+                "case_ids": [],
+                "error": f"Unknown keyword: {keyword!r}",
+            }
+        try:
+            prelude, rules, cases = self._load_knowledge_base()
+        except OSError as exc:
+            return {
+                "status": "error",
+                "case_ids": [],
+                "error": f"Could not read the PeTTa knowledge base: {exc}",
+            }
+        program = "\n".join(
+            (
+                prelude,
+                rules,
+                cases,
+                '!(println! "CASE_MATCHES")',
+                "!(println! "
+                f"(collapse (match &self (case-keyword $case {atom}) (case $case))))",
+            )
+        )
+        try:
+            output = self._execute_program(program)
+        except PettaExecutionError as exc:
+            return {"status": "error", "case_ids": [], "error": str(exc)}
+
+        marker = '"CASE_MATCHES"'
+        lines = output.splitlines()
+        try:
+            marker_index = lines.index(marker)
+        except ValueError:
+            return {
+                "status": "error",
+                "case_ids": [],
+                "error": "PeTTa did not return the case-search marker",
+            }
+        if marker_index + 1 >= len(lines):
+            return {
+                "status": "error",
+                "case_ids": [],
+                "error": "PeTTa returned no case-search result",
+            }
+        payload = lines[marker_index + 1].strip()
+        if payload == "()":
+            return {"status": "empty", "case_ids": [], "error": ""}
+        case_ids = re.findall(r"\(case ([A-Za-z0-9_]+)\)", payload)
+        if not case_ids:
+            return {
+                "status": "error",
+                "case_ids": [],
+                "error": f"Could not parse PeTTa case-search result: {payload}",
+            }
+        return {
+            "status": "ok",
+            "case_ids": list(dict.fromkeys(case_ids)),
+            "error": "",
+        }
+
+    def _load_knowledge_base(self) -> tuple[str, str, str]:
+        prelude = (self.kb_dir / "pln_prelude.metta").read_text(encoding="utf-8")
+        rules = (self.kb_dir / "rules.metta").read_text(encoding="utf-8")
+        cases = self.cases_path.read_text(encoding="utf-8")
+        return prelude, rules, cases
+
+    def _execute_program(self, program: str) -> str:
+        run_script = self.petta_dir / "run.sh"
+        if not run_script.is_file():
+            raise PettaExecutionError(f"PeTTa runner was not found: {run_script}")
         try:
             with tempfile.TemporaryDirectory(
                 prefix="symbolic-agent-", dir=self.petta_dir
@@ -117,18 +208,19 @@ class PettaEngine:
         except subprocess.TimeoutExpired as exc:
             detail = self._text(exc.stderr).strip()
             message = f"PeTTa query timed out after {self.timeout:g} seconds"
-            return _error(f"{message}: {detail}" if detail else message)
+            raise PettaExecutionError(
+                f"{message}: {detail}" if detail else message
+            ) from exc
         except OSError as exc:
-            return _error(f"Could not run PeTTa: {exc}")
+            raise PettaExecutionError(f"Could not run PeTTa: {exc}") from exc
 
         if completed.returncode != 0:
             detail = (completed.stderr or completed.stdout).strip()
             message = f"PeTTa exited with status {completed.returncode}"
-            return _error(f"{message}: {detail}" if detail else message)
-
-        return self._parse_output(
-            completed.stdout, case_id, query_goals
-        )
+            raise PettaExecutionError(
+                f"{message}: {detail}" if detail else message
+            )
+        return completed.stdout
 
     @staticmethod
     def _text(value: str | bytes | None) -> str:

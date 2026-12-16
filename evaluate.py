@@ -93,7 +93,6 @@ def load_labelled_set(path: Path = LABELLED_SET) -> list[LabelledCase]:
             {
                 "id": case_id,
                 "message": message,
-                "message": message,
                 "expected_category": expected,
                 "acceptable_categories": acceptable,
                 "group": group,

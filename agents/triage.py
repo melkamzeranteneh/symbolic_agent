@@ -27,6 +27,7 @@ def triage_node(state: AgentState) -> AgentStateUpdate:
     specific_candidates = [
         name for name in CATEGORY_PRIORITY if name != "general" and name in scores
     ]
+    # Generic information terms should not turn a specific request into a mixed route.
     candidates = specific_candidates or (
         ["general"] if "general" in scores else []
     )

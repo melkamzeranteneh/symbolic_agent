@@ -25,6 +25,39 @@ The demo prints each message's LangGraph node path, category, action, and respon
 The PeTTa wrapper runs all category goals in one subprocess and returns their
 strength/confidence values.
 
+Run one inquiry directly from the repository root:
+
+```bash
+./.venv/bin/python - <<'PY'
+from graph import run
+
+state, path = run("I was charged twice this month")
+print("Path:", " -> ".join(path))
+print("Category:", state["category"])
+print("Action:", state["action"])
+print("Response:", state["response"])
+PY
+```
+
+Exercise a persisted pause and resume:
+
+```bash
+./.venv/bin/python - <<'PY'
+from uuid import uuid4
+
+from graph import run_with_checkpoint_resume
+
+state, paused, resumed = run_with_checkpoint_resume(
+    "I was charged twice this month",
+    thread_id=f"quickstart-{uuid4().hex}",
+    pause_after="billing",
+)
+print("Paused after:", " -> ".join(paused))
+print("Resumed through:", " -> ".join(resumed))
+print("Response:", state["response"])
+PY
+```
+
 ## Architecture
 
 ```mermaid
@@ -148,6 +181,5 @@ the technical base keyword `freeze`.
 
 ## Current limitations
 
-The checkpoint saver is in-memory only. Keyword rules remain limited, and the
-small labeled set does not establish real-world accuracy; unresolved cases are
-safely referred to a human.
+Keyword rules remain limited, and the small labeled set does not establish
+real-world accuracy; unresolved cases are safely referred to a human.

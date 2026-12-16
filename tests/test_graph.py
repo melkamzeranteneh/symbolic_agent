@@ -137,7 +137,7 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(state["strategy"], 1)
         self.assertEqual(state["category"], "technical")
         self.assertEqual(path[-3:], ["technical", "output", "feedback"])
-        self.assertIn("facts=freeze", " ".join(state["trace"]))
+        self.assertIn("freez", state["keywords"])
 
     def test_semantic_synonym_without_a_lexical_rule_is_not_guessed(self) -> None:
         state, path = run("Please give my money back")

@@ -15,16 +15,23 @@ class TokenizerTests(unittest.TestCase):
         forms = normalize_tokens(tokenize("freeze freezes freezing"))
         self.assertEqual(forms, ["freez", "freez", "freez"])
         self.assertEqual(normalize_token("charges"), "charg")
+        self.assertEqual(
+            extract_normalized_keywords("charge charged charges"),
+            ["charg"],
+        )
 
-    def test_known_base_keyword_matches_inflections(self) -> None:
+    def test_intake_emits_stemmed_tokens_and_known_phrase_facts(self) -> None:
         self.assertEqual(
             extract_normalized_keywords("My screen keeps freezing"),
-            ["freeze"],
+            ["my", "screen", "keep", "freez"],
         )
         self.assertIn("load", extract_normalized_keywords("The homepage is loading"))
+        self.assertIn("log_in", extract_normalized_keywords("I can't log in"))
 
     def test_tokenizer_does_not_infer_semantic_synonyms(self) -> None:
-        self.assertEqual(extract_normalized_keywords("Please give my money back"), [])
+        facts = extract_normalized_keywords("Please give my money back")
+        self.assertNotIn("refund", facts)
+        self.assertNotIn("charg", facts)
 
 
 if __name__ == "__main__":

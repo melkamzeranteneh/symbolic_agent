@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Literal, TypedDict
 
 from baseline import CATEGORY_KEYWORDS, CATEGORY_PRIORITY
+from tools.tokenizer import normalize_keyword
 
 
 PettaStatus = Literal["ok", "empty", "error"]
@@ -43,11 +44,6 @@ _ATOM_RE = re.compile(
     rf"\s+(?P<case_id>[A-Za-z0-9_]+)\s+(?P<value>[A-Za-z0-9_-]+)\))"
     rf"\s+\(stv\s+(?P<strength>{_NUMBER})\s+(?P<confidence>{_NUMBER})\)\)"
 )
-_KEYWORD_ATOMS = {
-    keyword.replace(" ", "_")
-    for keywords in CATEGORY_KEYWORDS.values()
-    for keyword in keywords
-}
 _CATEGORIES = frozenset(CATEGORY_KEYWORDS)
 _PREDICATES = frozenset({"category", "queue"})
 
@@ -58,10 +54,6 @@ def _error(message: str) -> PettaQueryResult:
 
 class PettaExecutionError(RuntimeError):
     pass
-
-
-def _metta_atom(value: str) -> str:
-    return value.replace(" ", "_")
 
 
 class PettaEngine:
@@ -99,8 +91,8 @@ class PettaEngine:
             return _error(f"Could not read the PeTTa knowledge base: {exc}")
 
         current_facts = "\n".join(
-            f"(= (keyword {case_id} {_metta_atom(keyword)}) (stv 1.0 0.9))"
-            for keyword in dict.fromkeys(keywords)
+            f"(= (keyword {case_id} {keyword}) (stv 1.0 0.9))"
+            for keyword in dict.fromkeys(normalize_keyword(word) for word in keywords)
         )
         query_lines = self._render_queries(case_id, query_goals)
         program = "\n".join((prelude, rules, cases, current_facts, query_lines))
@@ -114,8 +106,8 @@ class PettaEngine:
 
     def find_cases_by_keyword(self, keyword: str) -> CaseSearchResult:
         """Find stored case IDs using a PeTTa AtomSpace match query."""
-        atom = _metta_atom(keyword)
-        if atom not in _KEYWORD_ATOMS:
+        atom = normalize_keyword(keyword)
+        if not _ATOM_NAME_RE.fullmatch(atom):
             return {
                 "status": "error",
                 "case_ids": [],
@@ -239,7 +231,7 @@ class PettaEngine:
         unknown_keywords = [
             keyword
             for keyword in keywords
-            if _metta_atom(keyword) not in _KEYWORD_ATOMS
+            if not _ATOM_NAME_RE.fullmatch(normalize_keyword(keyword))
         ]
         if unknown_keywords:
             return f"Unknown PeTTa keyword(s): {unknown_keywords!r}"

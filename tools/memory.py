@@ -7,16 +7,17 @@ from pathlib import Path
 
 from baseline import CATEGORY_KEYWORDS
 from tools.petta import PettaEngine
+from tools.tokenizer import normalize_keyword
 
 
 _CASE_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 _ATOM_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+_VALID_CATEGORIES = frozenset(CATEGORY_KEYWORDS)
 _VALID_KEYWORDS = {
-    keyword.replace(" ", "_")
+    normalize_keyword(keyword)
     for keywords in CATEGORY_KEYWORDS.values()
     for keyword in keywords
 }
-_VALID_CATEGORIES = frozenset(CATEGORY_KEYWORDS)
 
 
 class CaseMemory:
@@ -32,8 +33,13 @@ class CaseMemory:
     ) -> bool:
         """Append one case atom set; return False when the ID is already stored."""
         self._validate_case(case_id, keywords, confirmed_category)
+        normalized_keywords = []
+        for keyword in keywords:
+            normalized = normalize_keyword(keyword)
+            if normalized in _VALID_KEYWORDS:
+                normalized_keywords.append(normalized)
         unique_keywords = list(
-            dict.fromkeys(keyword.replace(" ", "_") for keyword in keywords)
+            dict.fromkeys(normalized_keywords)
         )
         atoms = [
             f"!(add-atom &self (case {case_id}))",
@@ -63,7 +69,7 @@ class CaseMemory:
                 fcntl.flock(cases_file.fileno(), fcntl.LOCK_UN)
 
     def find_by_keyword(self, keyword: str) -> list[str]:
-        """Return persisted case IDs matching one known keyword."""
+        """Return case IDs matching a normalized token or phrase."""
         result = self.engine.find_cases_by_keyword(keyword)
         if result["status"] == "error":
             raise RuntimeError(f"Case lookup failed: {result['error']}")
@@ -78,8 +84,7 @@ class CaseMemory:
         unknown = [
             keyword
             for keyword in keywords
-            if keyword.replace(" ", "_") not in _VALID_KEYWORDS
-            or not _ATOM_RE.fullmatch(keyword.replace(" ", "_"))
+            if not _ATOM_RE.fullmatch(normalize_keyword(keyword))
         ]
         if unknown:
             raise ValueError(f"Invalid case keyword(s): {unknown!r}")

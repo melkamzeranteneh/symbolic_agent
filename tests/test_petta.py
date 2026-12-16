@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.petta import PettaEngine
+from tools.petta import PettaEngine, PettaQueryResult
 
 
 class PettaEngineTests(unittest.TestCase):
@@ -14,6 +14,25 @@ class PettaEngineTests(unittest.TestCase):
         self.assertEqual(billing["value"], "billing")
         self.assertAlmostEqual(billing["strength"], 0.86, places=3)
         self.assertAlmostEqual(billing["confidence"], 0.81, places=3)
+
+    def test_inflected_charge_forms_share_one_normalized_rule_fact(self) -> None:
+        engine = PettaEngine()
+        charged = engine.query("charged_case", ["charged"])
+        charge = engine.query("charge_case", ["charge"])
+        both = engine.query("both_case", ["charge", "charged"])
+
+        self.assertEqual(charged["status"], "ok")
+        self.assertEqual(charge["status"], "ok")
+        self.assertEqual(both["status"], "ok")
+
+        def truth_values(result: PettaQueryResult) -> list[tuple[str, float, float]]:
+            return [
+                (atom["value"], atom["strength"], atom["confidence"])
+                for atom in result["results"]
+            ]
+
+        self.assertEqual(truth_values(charged), truth_values(charge))
+        self.assertEqual(truth_values(charged), truth_values(both))
 
     def test_two_level_goal_uses_backward_chaining(self) -> None:
         result = PettaEngine().query(

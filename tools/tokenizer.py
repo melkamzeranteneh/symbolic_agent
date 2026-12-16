@@ -1,11 +1,14 @@
 """NLTK tokenization and stemming without downloaded corpora or models."""
 
+import re
+
 from nltk.stem import PorterStemmer
 from nltk.tokenize import TreebankWordTokenizer
 
 
 _TOKENIZER = TreebankWordTokenizer()
 _STEMMER = PorterStemmer()
+_ATOM_TOKEN_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
 def tokenize(text: str) -> list[str]:
@@ -19,6 +22,14 @@ def normalize_token(token: str) -> str:
 
 def normalize_tokens(tokens: list[str]) -> list[str]:
     return [normalize_token(token) for token in tokens]
+
+
+def normalize_keyword(keyword: str) -> str:
+    """Normalize a token or phrase into a safe MeTTa atom name."""
+    tokens = normalize_tokens(tokenize(keyword))
+    if not tokens or any(not _ATOM_TOKEN_RE.fullmatch(token) for token in tokens):
+        return ""
+    return "_".join(tokens)
 
 
 def contains_sequence(tokens: list[str], phrase: list[str]) -> bool:

@@ -71,24 +71,29 @@ fixed baseline's general fallback, the graph escalates when PLN has no evidence.
 
 The graph allows two enrichment attempts. It checks mock customer history first
 and service status second, then reruns PLN triage with returned keyword facts.
-Message intake uses NLTK's Treebank tokenizer and Porter stemmer to normalize
-inflected English terms before querying PLN (for example, `freezing` and
-`freeze` share a stem). It needs no downloaded corpus or language model. If
-both lookups provide no evidence, the workflow escalates rather than guessing.
-Every selected tool, result status, retry, and strategy is recorded in the
-graph trace. `run(message, force_tool_failure=True)` injects lookup errors for
-exercising the retry and human-escalation path. This mock setup is deterministic
-and does not access real customer or service systems. Stemming does not infer
-semantic synonyms such as `money back` and `refund`.
+Message intake uses NLTK's Treebank tokenizer and Porter stemmer to emit a
+normalized PLN fact for each word token; matching known multiword rules also
+emits a phrase fact. For example, `charge`, `charged`, and `charges` all map to
+the single `charg` atom, and `freezing` maps to `freez`. These are Porter stems,
+not necessarily complete dictionary lemmas. The rules assign truth values to
+the normalized atoms, so inflected forms share the same rule and STV. No
+corpus or language model download is needed. If both lookups provide no
+evidence, the workflow escalates rather than guessing. Every selected tool,
+result status, retry, and strategy is recorded in the graph trace.
+`run(message, force_tool_failure=True)` injects lookup errors for exercising
+the retry and human-escalation path. This mock setup is deterministic and does
+not access real customer or service systems. Stemming does not infer semantic
+synonyms such as `money back` and `refund`.
 
 ## Confirmed-case memory
 
 The feedback node appends MeTTa data atoms to `kb/cases.metta` only when the
 caller supplies a confirmed label, for example
 `run(message, confirmed_category="billing")`. Routine runs do not write to the
-knowledge base. Case IDs are deduplicated under a file lock, and
-`CaseMemory.find_by_keyword("refund")` uses a PeTTa `match` query to retrieve
-stored case IDs.
+knowledge base. It stores only normalized tokens that match configured rules,
+not every word in the request. Case IDs are deduplicated under a file lock, and
+`CaseMemory.find_by_keyword("charged")` normalizes the query to `charg` before
+using a PeTTa `match` query to retrieve stored case IDs.
 
 ## Checkpoint and resume
 

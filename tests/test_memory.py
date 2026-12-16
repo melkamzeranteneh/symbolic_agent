@@ -23,7 +23,10 @@ class CaseMemoryTests(unittest.TestCase):
             self.assertEqual(state["confirmed_category"], "billing")
             self.assertEqual(path[-2:], ["output", "feedback"])
             self.assertEqual(memory.find_by_keyword("charged"), [state["case_id"]])
+            self.assertEqual(memory.find_by_keyword("charge"), [state["case_id"]])
             atoms = cases_path.read_text(encoding="utf-8")
+            self.assertIn(f"(case-keyword {state['case_id']} charg)", atoms)
+            self.assertNotIn(f"(case-keyword {state['case_id']} my)", atoms)
             self.assertIn(f"(case-category {state['case_id']} billing)", atoms)
 
     def test_saving_same_case_twice_is_idempotent(self) -> None:

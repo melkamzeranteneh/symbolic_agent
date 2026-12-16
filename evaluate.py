@@ -220,14 +220,14 @@ def print_report(rows: list[EvaluationRow]) -> None:
     showcase = next((row for row in rows if row["id"] == SHOWCASE_ID), None)
     if showcase is None:
         raise ValueError(f"Misclassification showcase {SHOWCASE_ID!r} is missing")
-    print("\nMisclassification and manual rule fix:")
+    print("\nMisclassification and tokenizer normalization:")
     print(f"  Inquiry: {showcase['message']}")
     print(f"  Expected: {showcase['expected']}")
-    print(f"  Fixed workflow before strategy-3 synonym rules: {showcase['baseline']}")
-    print(f"  Agent after strategy-3 synonym rules: {showcase['agent']}")
+    print(f"  Fixed baseline with exact token matching: {showcase['baseline']}")
+    print(f"  Agent with normalized tokens: {showcase['agent']}")
     for entry in showcase["trace"]:
         if entry.startswith("triage:"):
-            print(f"  Fired-rule evidence: {entry}")
+            print(f"  Token/base-form evidence: {entry}")
 
 
 def main() -> None:

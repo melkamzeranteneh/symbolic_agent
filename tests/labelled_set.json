@@ -175,17 +175,17 @@
     "group": "unseen"
   },
   {
-    "id": "unseen-wont-load",
-    "message": "The homepage won't load",
+    "id": "unseen-loading",
+    "message": "The homepage keeps loading",
     "expected_category": "technical",
     "acceptable_categories": ["technical"],
     "group": "unseen"
   },
   {
-    "id": "unseen-money-back",
+    "id": "unknown-money-back",
     "message": "Please give my money back",
-    "expected_category": "billing",
-    "acceptable_categories": ["billing"],
-    "group": "unseen"
+    "expected_category": "escalate_human",
+    "acceptable_categories": ["escalate_human"],
+    "group": "no_evidence"
   }
 ]

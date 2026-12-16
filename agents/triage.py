@@ -1,6 +1,6 @@
 """Rule-based triage node exports."""
 
-from baseline import CATEGORY_PRIORITY, extract_synonym_keywords, is_urgent
+from baseline import CATEGORY_PRIORITY, is_urgent
 from state import AgentState, AgentStateUpdate
 from tools.petta import PettaEngine
 
@@ -18,8 +18,6 @@ def triage_node(state: AgentState) -> AgentStateUpdate:
     query_keywords = list(
         dict.fromkeys(state["keywords"] + state["enriched_keywords"])
     )
-    if state["strategy"] >= 3:
-        query_keywords.extend(extract_synonym_keywords(state["message"]))
     result = _PETTA.query(state["case_id"], query_keywords)
     scores = {
         atom["value"]: (atom["strength"], atom["confidence"])

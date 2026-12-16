@@ -1,6 +1,6 @@
 """Plain keyword classifier used as the fixed-workflow baseline."""
 
-import re
+from tools.tokenizer import contains_sequence, normalize_tokens, tokenize
 
 
 CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -13,6 +13,8 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
         "log in",
         "password",
         "not working",
+        "freeze",
+        "load",
     ),
     "billing": (
         "charge",
@@ -52,20 +54,8 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
 # customer from completing a payment need troubleshooting before billing advice.
 CATEGORY_PRIORITY = ("technical", "billing", "shipping", "complaint", "general")
 
-SYNONYM_KEYWORDS: tuple[tuple[str, str], ...] = (
-    ("keeps freezing", "freezes"),
-    ("keeps freezing", "keeps_freezing"),
-    ("wont load", "wont_load"),
-    ("won't load", "wont_load"),
-    ("not responding", "not_responding"),
-    ("money back", "money_back"),
-    ("never arrived", "never_arrived"),
-)
-
-
 def _contains_keyword(message: str, keyword: str) -> bool:
-    pattern = r"(?<!\w)" + re.escape(keyword).replace(r"\ ", r"\s+") + r"(?!\w)"
-    return re.search(pattern, message, flags=re.IGNORECASE) is not None
+    return contains_sequence(tokenize(message), tokenize(keyword))
 
 
 def keyword_scores(message: str) -> dict[str, int]:
@@ -77,7 +67,7 @@ def keyword_scores(message: str) -> dict[str, int]:
 
 
 def extract_keywords(message: str) -> list[str]:
-    """Return matched keyword rules in stable category/rule order."""
+    """Return exact, token-boundary keyword matches in stable order."""
     return [
         keyword
         for keywords in CATEGORY_KEYWORDS.values()
@@ -86,14 +76,21 @@ def extract_keywords(message: str) -> list[str]:
     ]
 
 
-def extract_synonym_keywords(message: str) -> list[str]:
-    """Return only fallback phrases reserved for the final triage strategy."""
-    normalized = message.casefold().replace("’", "'")
-    return [
-        atom
-        for phrase, atom in SYNONYM_KEYWORDS
-        if phrase in normalized
-    ]
+def extract_normalized_keywords(message: str) -> list[str]:
+    """Match inflected message terms to canonical keyword forms."""
+    tokens = normalize_tokens(tokenize(message))
+    matched = extract_keywords(message)
+    seen_forms = {
+        tuple(normalize_tokens(tokenize(keyword))) for keyword in matched
+    }
+    for keywords in CATEGORY_KEYWORDS.values():
+        for keyword in keywords:
+            form = tuple(normalize_tokens(tokenize(keyword)))
+            if form in seen_forms or not contains_sequence(tokens, list(form)):
+                continue
+            matched.append(keyword)
+            seen_forms.add(form)
+    return matched
 
 
 def is_urgent(message: str) -> bool:

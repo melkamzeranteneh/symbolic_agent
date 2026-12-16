@@ -1,5 +1,7 @@
 """Run a small set of customer-service triage examples."""
 
+from uuid import uuid4
+
 from graph import run, run_with_checkpoint_resume
 
 
@@ -34,7 +36,7 @@ def main() -> None:
 
     state, paused_path, resumed_path = run_with_checkpoint_resume(
         "I was charged twice this month",
-        thread_id="triage-demo-checkpoint",
+        thread_id=f"triage-demo-{uuid4().hex}",
         pause_after="billing",
     )
     print("Checkpoint recovery:")

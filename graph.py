@@ -2,11 +2,11 @@
 
 from copy import deepcopy
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from agents.enrichment import enrichment_node
@@ -16,6 +16,7 @@ from agents.router import route
 from agents.triage import triage_node
 from baseline import is_urgent
 from state import AgentState, AgentStateUpdate, initial_state
+from tools.checkpoints import AtomSpaceCheckpointSaver
 from tools.memory import CaseMemory
 
 
@@ -212,10 +213,11 @@ def run_with_checkpoint_resume(
     *,
     thread_id: str,
     pause_after: str,
+    checkpoint_path: Path | None = None,
     confirmed_category: str | None = None,
     memory: CaseMemory | None = None,
 ) -> tuple[dict[str, Any], list[str], list[str]]:
-    """Inject one node failure, then resume its saved run on the same thread."""
+    """Persist a paused run in AtomSpace, reopen the saver, and resume it."""
     if not thread_id:
         raise ValueError("A non-empty thread_id is required for checkpointing")
     if pause_after not in GRAPH_NODES or pause_after == "feedback":
@@ -223,13 +225,17 @@ def run_with_checkpoint_resume(
     if confirmed_category is not None and confirmed_category not in CATEGORY_RESPONSES:
         raise ValueError(f"Unknown confirmed category: {confirmed_category!r}")
 
-    checkpointer = InMemorySaver()
+    checkpointer = AtomSpaceCheckpointSaver(checkpoint_path)
+    config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
+    if checkpointer.get_tuple(config) is not None:
+        raise ValueError(
+            f"Thread {thread_id!r} already has a checkpoint; resume it or use a new ID"
+        )
     graph = create_app(
         memory=memory,
         checkpointer=checkpointer,
         fail_after_once=pause_after,
     )
-    config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     state = initial_state(
         message, confirmed_category=confirmed_category or ""
     )
@@ -253,6 +259,30 @@ def run_with_checkpoint_resume(
     if not checkpoint.next:
         raise RuntimeError("Graph did not pause with resumable work in the checkpoint")
 
+    final_state, resumed_path = resume_checkpointed_run(
+        thread_id=thread_id,
+        checkpoint_path=checkpoint_path,
+        memory=memory,
+    )
+    return final_state, first_path, resumed_path
+
+
+def resume_checkpointed_run(
+    *,
+    thread_id: str,
+    checkpoint_path: Path | None = None,
+    memory: CaseMemory | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Resume a pending thread from its durable AtomSpace checkpoint."""
+    if not thread_id:
+        raise ValueError("A non-empty thread_id is required for checkpointing")
+
+    checkpointer = AtomSpaceCheckpointSaver(checkpoint_path)
+    config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
+    if checkpointer.get_tuple(config) is None:
+        raise ValueError(f"No checkpoint exists for thread {thread_id!r}")
+
+    graph = create_app(memory=memory, checkpointer=checkpointer)
     resumed_path: list[str] = []
     for update in graph.stream(None, config=config):
         resumed_path.extend(node for node in update if node in GRAPH_NODES)
@@ -262,4 +292,4 @@ def run_with_checkpoint_resume(
         raise RuntimeError(
             f"Checkpoint resume did not finish; remaining nodes: {final_snapshot.next!r}"
         )
-    return final_snapshot.values, first_path, resumed_path
+    return final_snapshot.values, resumed_path

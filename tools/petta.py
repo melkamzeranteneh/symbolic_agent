@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Literal, TypedDict
 
-from baseline import CATEGORY_KEYWORDS, CATEGORY_PRIORITY, SYNONYM_KEYWORDS
+from baseline import CATEGORY_KEYWORDS, CATEGORY_PRIORITY
 
 
 PettaStatus = Literal["ok", "empty", "error"]
@@ -47,7 +47,7 @@ _KEYWORD_ATOMS = {
     keyword.replace(" ", "_")
     for keywords in CATEGORY_KEYWORDS.values()
     for keyword in keywords
-} | {atom for _, atom in SYNONYM_KEYWORDS}
+}
 _CATEGORIES = frozenset(CATEGORY_KEYWORDS)
 _PREDICATES = frozenset({"category", "queue"})
 

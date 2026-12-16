@@ -36,13 +36,9 @@
 !(=> (keyword $case where) (category $case general) (stv 0.8 0.7))
 !(=> (keyword $case when) (category $case general) (stv 0.8 0.7))
 
-; Low-confidence synonym rules are queried only by strategy 3.
-!(=> (keyword $case freezes) (category $case technical) (stv 0.75 0.7))
-!(=> (keyword $case keeps_freezing) (category $case technical) (stv 0.75 0.7))
-!(=> (keyword $case wont_load) (category $case technical) (stv 0.75 0.7))
-!(=> (keyword $case not_responding) (category $case technical) (stv 0.75 0.7))
-!(=> (keyword $case money_back) (category $case billing) (stv 0.75 0.7))
-!(=> (keyword $case never_arrived) (category $case shipping) (stv 0.75 0.7))
+; Base forms are normalized by the Python tokenizer before facts are added.
+!(=> (keyword $case freeze) (category $case technical) (stv 0.75 0.7))
+!(=> (keyword $case load) (category $case technical) (stv 0.8 0.7))
 
 ; A second rule level demonstrates backward chaining from a queue goal.
 !(=> (category $case billing) (queue $case finance) (stv 0.95 0.9))

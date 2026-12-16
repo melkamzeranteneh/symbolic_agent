@@ -132,12 +132,17 @@ class GraphTests(unittest.TestCase):
             ],
         )
 
-    def test_strategy_three_applies_lower_weight_synonyms(self) -> None:
+    def test_tokenizer_matches_inflected_forms_without_enrichment(self) -> None:
         state, path = run("My screen keeps freezing")
-        self.assertEqual(state["strategy"], 3)
+        self.assertEqual(state["strategy"], 1)
         self.assertEqual(state["category"], "technical")
         self.assertEqual(path[-3:], ["technical", "output", "feedback"])
-        self.assertIn("strategy=3", " ".join(state["trace"]))
+        self.assertIn("facts=freeze", " ".join(state["trace"]))
+
+    def test_semantic_synonym_without_a_lexical_rule_is_not_guessed(self) -> None:
+        state, path = run("Please give my money back")
+        self.assertEqual(state["action"], "escalate_human")
+        self.assertEqual(path[-3:], ["escalate_human", "output", "feedback"])
 
     def test_injected_lookup_failures_escalate_after_retry_limit(self) -> None:
         state, path = run("customer-1042", force_tool_failure=True)
